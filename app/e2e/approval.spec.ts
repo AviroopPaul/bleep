@@ -45,3 +45,16 @@ test("Approve twice sends one decide call", async ({ page }) => {
   await expect(card.getByRole("status")).toHaveText("Added");
   expect(await page.evaluate(() => (window as unknown as { __decideCalls: number }).__decideCalls)).toBe(1);
 });
+
+test("Always allow approves and lists the tool in Settings, Ask again removes it", async ({ page }) => {
+  const card = await askForRent(page);
+  await card.getByRole("button", { name: "Always allow" }).click();
+  await expect(card.getByRole("status")).toHaveText("Added");
+  await expect(card.getByRole("button")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __calls: string[] }).__calls)).toContain("approval_decide:always:calendar_create");
+  await page.goto("/?mock=1&allowed=calendar_create#settings/Connectors");
+  const list = page.getByRole("list", { name: "Always allowed tools" });
+  await expect(list).toContainText("calendar_create");
+  await list.getByRole("button", { name: "Ask again" }).click();
+  await expect(page.getByRole("heading", { name: "Always allowed" })).toHaveCount(0);
+});

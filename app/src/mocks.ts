@@ -17,6 +17,8 @@ export function installMocks(label: string) {
   const w = window as unknown as { __decideCalls: number };
   w.__decideCalls = 0;
   let card: Approval | null = null;
+  // ?allowed=a,b starts with those tools always allowed.
+  const allowed = new Set<string>((new URLSearchParams(window.location.search).get("allowed") ?? "").split(",").filter(Boolean));
   const q = new URLSearchParams(window.location.search);
   const calls: string[] = [];
   // ?avatar=puff:plush:FF4FA3 starts with that buddy.
@@ -439,8 +441,17 @@ export function installMocks(label: string) {
         case "bubble_dismiss":
           calls.push(cmd);
           return null;
+        case "approval_allowed":
+          return [...allowed];
+        case "approval_forget":
+          allowed.delete(a.tool as string);
+          return null;
         case "approval_decide": {
           w.__decideCalls += 1;
+          if (a.always === true && a.approve === true && card) {
+            allowed.add(card.tool);
+            calls.push(`approval_decide:always:${card.tool}`);
+          }
           if (!card || card.status !== "pending" || a.id !== card.id) throw "This card is no longer waiting.";
           const yes = a.approve === true;
           const id = card.turn_message_id!;

@@ -377,7 +377,10 @@ export const api = {
   hideChat: () => invoke<void>("chat_hide"),
   setChatExpanded: (expanded: boolean) => invoke<void>("chat_set_expanded", { expanded }),
   toggleTuck: () => invoke<void>("droid_toggle_tuck"),
-  decide: (id: number, approve: boolean) => invoke<void>("approval_decide", { id, approve }),
+  decide: (id: number, approve: boolean, always = false) => invoke<void>("approval_decide", { id, approve, always }),
+  /** Tools that run without a card, from "Always allow". */
+  allowedTools: () => invoke<string[]>("approval_allowed"),
+  forgetAllowed: (tool: string) => invoke<void>("approval_forget", { tool }),
   barCurrent: () => invoke<BarCue | null>("bar_current"),
   barPrep: () => invoke<void>("bar_prep"),
   barSnooze: () => invoke<void>("bar_snooze"),

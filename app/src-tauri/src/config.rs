@@ -280,6 +280,8 @@ pub struct Config {
     pub summon_note_shown: bool,
     /// The first-run setup wizard was finished. Until then it opens at launch.
     pub setup_done: bool,
+    /// Tools the user tapped "Always allow" on. They run without a card from then on.
+    pub always_allow: std::collections::BTreeSet<String>,
     pub google: GoogleConfig,
     pub mail: MailConfig,
     pub checkin: CheckinConfig,
@@ -305,6 +307,7 @@ impl Default for Config {
             autostart_set: false,
             summon_note_shown: false,
             setup_done: false,
+            always_allow: Default::default(),
             google: GoogleConfig::default(),
             mail: MailConfig::default(),
             checkin: CheckinConfig::default(),
@@ -432,6 +435,7 @@ mod tests {
         let p = dir.path().join("config.toml");
         let mut c = Config::default();
         c.droid_pos = Some((40.0, 600.0));
+        c.always_allow.insert("calendar_create".into());
         c.save(&p).unwrap();
         assert_eq!(Config::load(&p).unwrap(), c);
     }

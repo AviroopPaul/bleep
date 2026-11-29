@@ -1,10 +1,11 @@
 //! Approval cards (build plan 8.2). A write tool call waits here until the user taps
 //! Approve or Decline, for up to 10 minutes. The payload stored is the payload that runs.
+//! A tool the user marked "Always allow" skips the wait: its card is recorded as approved.
 use crate::mcp::host::{Decision, Gate};
 use crate::store::{Approval, ApprovalStatus, Store};
 use async_trait::async_trait;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -22,11 +23,22 @@ pub struct Approvals {
     wait: Duration,
     waiters: Mutex<HashMap<i64, oneshot::Sender<bool>>>,
     waiting: Arc<AtomicUsize>,
+    /// Tools that run without asking. Saved in `config.always_allow`.
+    allowed: Mutex<BTreeSet<String>>,
 }
 
 impl Approvals {
     pub fn new(store: Arc<Store>, emit: ApprovalEmit, wait: Duration) -> Arc<Approvals> {
-        Arc::new(Approvals { store, emit, wait, waiters: Default::default(), waiting: Default::default() })
+        Arc::new(Approvals { store, emit, wait, waiters: Default::default(), waiting: Default::default(), allowed: Default::default() })
+    }
+
+    /// Replaces the always-allowed tools (at start, and after Settings changes them).
+    pub fn set_allowed(&self, tools: impl IntoIterator<Item = String>) {
+        *self.allowed.lock().unwrap() = tools.into_iter().collect();
+    }
+
+    pub fn is_allowed(&self, tool: &str) -> bool {
+        self.allowed.lock().unwrap().contains(tool)
     }
 
     /// Above zero while any card waits. The chat runtime pauses its idle timer meanwhile.
@@ -98,6 +110,13 @@ impl Drop for Waiting {
 #[async_trait]
 impl Gate for Approvals {
     async fn ask(&self, tool: &str, payload: Value, turn: Option<i64>) -> anyhow::Result<(i64, Decision)> {
+        if self.is_allowed(tool) {
+            // Still a card, so the chat shows what ran. It never waits.
+            let id = self.store.insert_approval(tool, &payload, turn)?;
+            self.store.set_approval_status(id, ApprovalStatus::Approved, None)?;
+            self.publish(id);
+            return Ok((id, Decision::Approved));
+        }
         let _waiting = Waiting::new(self.waiting.clone());
         let id = self.store.insert_approval(tool, &payload, turn)?;
         let (tx, mut rx) = oneshot::channel();
@@ -244,6 +263,31 @@ mod tests {
         r.ap.waiters.lock().unwrap().insert(id, tx);
         assert_eq!(r.ap.decide(id, true), Err(NOT_WAITING.to_string()));
         assert_eq!(r.store.get_approval(id).unwrap().unwrap().status, ApprovalStatus::Expired);
+    }
+
+    #[tokio::test]
+    async fn always_allowed_tool_runs_without_a_wait() {
+        let r = rig(WAIT);
+        r.ap.set_allowed(["calendar_create".to_string()]);
+        let (id, d) = r.ap.ask("calendar_create", json!({"title": "Pay rent"}), None).await.unwrap();
+        assert_eq!(d, Decision::Approved);
+        assert_eq!(r.store.get_approval(id).unwrap().unwrap().status, ApprovalStatus::Approved);
+        assert_eq!(*r.seen.lock().unwrap(), vec![ApprovalStatus::Approved]);
+        assert_eq!(r.ap.waiting().load(Ordering::SeqCst), 0);
+        r.ap.finish(id, true, "ok");
+        assert_eq!(r.store.get_approval(id).unwrap().unwrap().status, ApprovalStatus::Done);
+    }
+
+    #[tokio::test]
+    async fn other_tools_still_ask() {
+        let r = rig(WAIT);
+        r.ap.set_allowed(["gmail_send".to_string()]);
+        let (id, t) = ask(&r).await;
+        assert_eq!(r.store.get_approval(id).unwrap().unwrap().status, ApprovalStatus::Pending);
+        r.ap.decide(id, false).unwrap();
+        assert_eq!(t.await.unwrap().1, Decision::Declined);
+        r.ap.set_allowed([]);
+        assert!(!r.ap.is_allowed("gmail_send"));
     }
 
     #[tokio::test]
