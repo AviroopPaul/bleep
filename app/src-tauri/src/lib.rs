@@ -74,10 +74,37 @@ struct Parts {
     reminders: Arc<reminders::Reminders>,
 }
 
-/// Approve or Decline on a card.
+/// Approve or Decline on a card. `always` also lets this tool run without a card from now on.
 #[tauri::command]
-fn approval_decide(state: tauri::State<'_, AppState>, id: i64, approve: bool) -> Result<(), String> {
-    state.approvals.decide(id, approve)
+fn approval_decide(state: tauri::State<'_, AppState>, id: i64, approve: bool, always: Option<bool>) -> Result<(), String> {
+    let tool = state.store.get_approval(id).map_err(|e| e.to_string())?.map(|a| a.tool);
+    state.approvals.decide(id, approve)?;
+    match tool {
+        Some(tool) if approve && always == Some(true) => set_always_allow(&state, &tool, true),
+        _ => Ok(()),
+    }
+}
+
+/// Tools that run without a card, for Settings.
+#[tauri::command]
+fn approval_allowed(state: tauri::State<'_, AppState>) -> Vec<String> {
+    state.config.lock().unwrap().always_allow.iter().cloned().collect()
+}
+
+/// Settings: a tool asks with a card again.
+#[tauri::command]
+fn approval_forget(state: tauri::State<'_, AppState>, tool: String) -> Result<(), String> {
+    set_always_allow(&state, &tool, false)
+}
+
+fn set_always_allow(state: &AppState, tool: &str, on: bool) -> Result<(), String> {
+    let mut cfg = state.config.lock().unwrap();
+    let changed = if on { cfg.always_allow.insert(tool.to_string()) } else { cfg.always_allow.remove(tool) };
+    state.approvals.set_allowed(cfg.always_allow.iter().cloned());
+    if changed {
+        cfg.save(&state.paths.config_file).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -177,6 +204,7 @@ fn init(app: &tauri::App) -> anyhow::Result<Parts> {
     let approvals = approvals::Approvals::new(store.clone(), Arc::new(move |a| {
         let _ = h.emit("approval://changed", a);
     }), approvals::WAIT);
+    approvals.set_allowed(config.always_allow.iter().cloned());
     let memory = Arc::new(memory::Memory::new(paths.clone(), store.clone()));
     if let Err(e) = memory.ensure() {
         eprintln!("bleep: memory files: {e}");
@@ -440,6 +468,8 @@ pub fn run() {
             runtime_health,
             open_claude_login,
             approval_decide,
+            approval_allowed,
+            approval_forget,
             bar::bar_current,
             bar::bar_prep,
             bar::bar_snooze,

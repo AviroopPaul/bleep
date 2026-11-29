@@ -85,6 +85,39 @@ function Server({ s, onError }: { s: RemoteServer; onError: (e: string | null) =
   );
 }
 
+/** Tools that run without a card because I tapped "Always allow" on one. */
+function AlwaysAllowed({ onError }: { onError: (e: string | null) => void }) {
+  const [tools, setTools] = useState<string[] | null>(null);
+  const load = () => api.allowedTools().then(setTools).catch(() => {});
+  useEffect(() => void load(), []);
+  if (!tools || tools.length === 0) return null;
+  const forget = async (t: string) => {
+    onError(null);
+    try {
+      await api.forgetAllowed(t);
+    } catch (e) {
+      onError(String(e));
+    }
+    void load();
+  };
+  return (
+    <section aria-labelledby="allow-h">
+      <h3 id="allow-h" className="mail-h">Always allowed</h3>
+      <p className="set-lead">These tools run without asking first. Ask again shows the card next time.</p>
+      <ul className="conn-tools" aria-label="Always allowed tools">
+        {tools.map((t) => (
+          <li key={t}>
+            <span className="conn-tool">
+              <span className="conn-tool-name">{t}</span>
+            </span>
+            <button className="btn sm" onClick={() => void forget(t)}>Ask again</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function ConnectorsSettingsTab() {
   const [view, setView] = useState<ConnectorsView | null>(null);
   const [url, setUrl] = useState("");
@@ -182,6 +215,8 @@ export function ConnectorsSettingsTab() {
         </form>
         {note && <p className="set-lead" role="status">{note}</p>}
       </section>
+
+      <AlwaysAllowed onError={setError} />
 
       {error && <p className="set-err" role="alert">{error}</p>}
     </div>
