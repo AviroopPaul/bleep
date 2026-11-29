@@ -38,8 +38,8 @@
    "name": "Changelog | bleep, the AI assistant for Mac",
    "description": "Every bleep release: new features and fixes in the free, open source AI assistant for Mac.",
    "url": "https://bleep-omega.vercel.app/changelog",
-   "datePublished": "2026-11-19",
-   "dateModified": "2026-11-19",
+   "datePublished": "2026-11-29",
+   "dateModified": "2026-11-29",
    "author": {
     "@id": "https://bleep-omega.vercel.app/#author"
    },
@@ -108,7 +108,23 @@
 <p class="crumbs"><a href="/">bleep</a> / Changelog</p>
 <h1>Changelog</h1>
 <p class="lede">What is new in each bleep release. bleep updates itself, so you get these on their own.</p>
-<p class="meta">Updated 19 Nov 2026 · by <a href="https://avirooppaul.site">Aviroop Paul</a>, who makes bleep · bleep 0.5.1</p>
+<p class="meta">Updated 29 Nov 2026 · by <a href="https://avirooppaul.site">Aviroop Paul</a>, who makes bleep · bleep 0.5.2</p>
+<section class="rel" id="v0.5.2"><h2>bleep 0.5.2</h2><p class="meta">29 Nov 2026 · <a href="https://github.com/AviroopPaul/bleep/releases/tag/v0.5.2">Release on GitHub</a></p>
+<ul>
+<li><b>Always allow:</b> approval cards have a new Always allow button. That tool then runs without asking, even after a restart. Settings &gt; Connectors lists these tools, with Ask again to undo.</li>
+<li><b>One chat thread in Claude Code mode:</b> bleep now runs the agent loop and keeps the chat history itself. Claude Code only answers as the model, so the "No conversation found" error is gone.</li>
+<li><b>Clearer errors:</b> a failed reply shows once, in plain words, with Ask again.</li>
+<li><b>Agent watch reads the next-step box:</b> bleep now sees questions that Claude Code asks in the desktop app. It can answer safe go-aheads for you (Off, Log only or On in Settings &gt; Agents).</li>
+<li><b>Agents view fixes:</b> the Send button, tables and long code lines now fit.</li>
+<li><b>Nightly builds</b> no longer show the "nightly" tag on the avatar and Settings title.</li>
+</ul></section>
+<section class="rel" id="nightly"><h2>bleep nightly</h2><p class="meta">28 Nov 2026 · <a href="https://github.com/AviroopPaul/bleep/releases/tag/nightly">Release on GitHub</a></p>
+<p>bleep (nightly) 0.5.2-nightly.20261128.10</p>
+<p>Commit: 3dbf25bb4ec9252489d3a4e16c3f6796b244baab</p>
+<p>Install bleep-nightly-mac.dmg once. After that it updates itself from this release every night.</p>
+<ul>
+<li>Every backend is only the model: bleep owns the loop, tools and thread (#52)</li>
+</ul></section>
 <section class="rel" id="v0.5.1"><h2>bleep 0.5.1</h2><p class="meta">19 Nov 2026 · <a href="https://github.com/AviroopPaul/bleep/releases/tag/v0.5.1">Release on GitHub</a></p>
 <ul>
 <li><b>A new look for the chat:</b> see-through glass that blends with macOS, the system font, and replies as clean text instead of boxes.</li>
@@ -118,12 +134,6 @@
 <li><b>Tool steps fold into one line</b>, with a shimmer while bleep works. Click it to see each step.</li>
 <li><b>Jump to latest</b> when you scroll up while a reply comes in.</li>
 <li><b>Smart starters:</b> a new chat suggests what to ask, from the apps you connected.</li>
-</ul></section>
-<section class="rel" id="nightly"><h2>bleep nightly</h2><p class="meta">19 Nov 2026 · <a href="https://github.com/AviroopPaul/bleep/releases/tag/nightly">Release on GitHub</a></p>
-<p>bleep (nightly) 0.5.1-nightly.20261119.1, built from f291b5c53ccec6011c74fc74c5616a0eb9ae0042.</p>
-<p>Install bleep-nightly-mac.dmg once. After that it updates itself every night from <a href="https://github.com/AviroopPaul/bleep-releases/releases/tag/nightly">bleep-releases</a>.</p>
-<ul>
-<li>Add nightly build track, rename dev to local, slim debug builds (#41)</li>
 </ul></section>
 <section class="rel" id="v0.5.0"><h2>bleep 0.5.0</h2><p class="meta">18 Nov 2026 · <a href="https://github.com/AviroopPaul/bleep/releases/tag/v0.5.0">Release on GitHub</a></p>
 <ul>
