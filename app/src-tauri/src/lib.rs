@@ -30,6 +30,7 @@ pub mod store;
 pub mod updater;
 pub mod voice;
 pub mod usage;
+pub mod video_fade;
 pub mod windows;
 
 use chat::{ChatEmit, ChatService};
@@ -450,6 +451,7 @@ pub fn run() {
                 eprintln!("bleep: summon shortcut not set: {e}");
             }
             voice::start(app.handle());
+            video_fade::start(app.handle());
             updater::start(app.handle());
             startup::first_run(app.handle());
             Ok(())

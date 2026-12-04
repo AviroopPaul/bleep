@@ -555,6 +555,9 @@ export const onAvatarChanged = (cb: (c: AvatarConfig) => void): Promise<Unlisten
   listen<AvatarConfig>("avatar://changed", (e) => cb(e.payload));
 export const onDroidMood = (cb: (mood: "alert" | "idle") => void): Promise<UnlistenFn> =>
   listen<{ mood: "alert" | "idle" }>("droid://mood", (e) => cb(e.payload.mood));
+/** On while a fullscreen video plays on the avatar's screen (`video_fade.rs`). */
+export const onDroidFaded = (cb: (faded: boolean) => void): Promise<UnlistenFn> =>
+  listen<boolean>("droid://faded", (e) => cb(e.payload));
 export const onNotice = (cb: (text: string) => void): Promise<UnlistenFn> =>
   listen<{ text: string }>("chat://notice", (e) => cb(e.payload.text));
 

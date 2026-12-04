@@ -41,7 +41,7 @@ pub struct Rect {
 }
 
 impl Rect {
-    fn contains(&self, x: f64, y: f64) -> bool {
+    pub(crate) fn contains(&self, x: f64, y: f64) -> bool {
         x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
     }
 }
@@ -177,6 +177,18 @@ pub(crate) fn displays(app: &AppHandle) -> Vec<Display> {
         }
     }
     out
+}
+
+/// The whole screen (menu bar included) the droid is on. A tucked droid counts by the spot
+/// it came from, since it hangs off the screen edge.
+pub(crate) fn droid_display(app: &AppHandle) -> Option<Rect> {
+    let r = rect_of(&app.get_webview_window("droid")?)?;
+    let home = match *app.state::<UiState>().tucked.lock().unwrap() {
+        Some(back) => Rect { x: back.x, y: back.y, w: r.w, h: r.h },
+        None => r,
+    };
+    let (cx, cy) = (home.x + home.w / 2.0, home.y + home.h / 2.0);
+    displays(app).into_iter().find(|d| d.full.contains(cx, cy)).map(|d| d.full)
 }
 
 /// Logical work areas of all screens, primary first.

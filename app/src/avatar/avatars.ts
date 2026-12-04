@@ -10,9 +10,14 @@ export interface AvatarConfig {
   kind: AvatarKind;
   color: string;
   finish: Finish;
+  /** Fade out while a fullscreen video plays on the avatar's screen. */
+  fade_for_video: boolean;
 }
 
-export const DEFAULT_AVATAR: AvatarConfig = { kind: "puff", color: "#38BDF8", finish: "glossy" };
+/** What the drawing needs. */
+export type AvatarLook = Pick<AvatarConfig, "kind" | "color" | "finish">;
+
+export const DEFAULT_AVATAR: AvatarConfig = { kind: "puff", color: "#38BDF8", finish: "glossy", fade_for_video: true };
 export const FINISHES: { id: Finish; name: string }[] = [
   { id: "flat", name: "Flat" },
   { id: "glossy", name: "Glossy" },
@@ -91,10 +96,11 @@ export const buddy = (kind: string): Buddy => BUDDIES.find((b) => b.id === kind)
 /** Unknown values fall back to the defaults, like `AvatarConfig::normalized` in Rust. */
 export function normalize(c: Partial<AvatarConfig> | null | undefined): AvatarConfig {
   const b = BUDDIES.find((x) => x.id === c?.kind);
-  if (!b) return DEFAULT_AVATAR;
+  const fade_for_video = c?.fade_for_video !== false;
+  if (!b) return { ...DEFAULT_AVATAR, fade_for_video };
   const color = /^#[0-9a-f]{6}$/i.test(c?.color ?? "") ? c!.color!.toUpperCase() : b.color;
   const finish = FINISHES.some((f) => f.id === c?.finish) ? (c!.finish as Finish) : "glossy";
-  return { kind: b.id, color, finish };
+  return { kind: b.id, color, finish, fade_for_video };
 }
 
 /** Switching buddy keeps a color the user picked, but swaps a default color for the new buddy's. */
@@ -104,7 +110,7 @@ export function switchKind(c: AvatarConfig, kind: AvatarKind): AvatarConfig {
 }
 
 /** The finish a buddy really uses. Boop is pixel art and the droid has its own artwork. */
-export const finishOf = (c: AvatarConfig): Finish | null => (buddy(c.kind).fixed ? null : buddy(c.kind).pixel ? "flat" : c.finish);
+export const finishOf = (c: AvatarLook): Finish | null => (buddy(c.kind).fixed ? null : buddy(c.kind).pixel ? "flat" : c.finish);
 
 export function mix(hex: string, to: string, t: number): string {
   const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
@@ -180,7 +186,7 @@ let uid = 0;
 
 /** The buddy as SVG markup. `still` crops it for small spots (chat header, meeting bar):
  * no shadow, no mood effects. */
-export function avatarSvg(cfg: AvatarConfig, opts: { still?: boolean } = {}): string {
+export function avatarSvg(cfg: AvatarLook, opts: { still?: boolean } = {}): string {
   const c = normalize(cfg);
   const b = buddy(c.kind);
   if (b.fixed) return opts.still ? DROID_HEAD : DROID_FULL;

@@ -79,6 +79,11 @@ export function AvatarSettingsTab() {
           {b.pixel && <p className="av-note">Boop is pixel art, so it is always flat.</p>}
         </>
       )}
+      <label className="toggle">
+        <input type="checkbox" role="switch" checked={c.fade_for_video} onChange={(e) => void save({ ...c, fade_for_video: e.target.checked })} />
+        <span>Fade out during fullscreen video</span>
+      </label>
+      <p className="av-note">Your buddy hides while a video plays fullscreen on its screen, and comes back when you pause or exit fullscreen. Fullscreen apps without video are not affected.</p>
       {error && <p className="set-err" role="alert">{error}</p>}
     </section>
   );

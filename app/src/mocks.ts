@@ -259,6 +259,8 @@ export function installMocks(label: string) {
     voices: [{ name: "Daniel (English (UK))", locale: "en_GB" }, { name: "Samantha", locale: "en_US" }],
   });
   (window as unknown as { __voice: (e: unknown) => void }).__voice = (e) => void emit("voice://event", e);
+  // Tests fade the avatar with __faded, as a fullscreen video would.
+  (window as unknown as { __faded: (on: boolean) => void }).__faded = (on) => void emit("droid://faded", on);
   mockIPC(
     (cmd, args) => {
       const a = (args ?? {}) as Record<string, unknown>;
@@ -607,7 +609,7 @@ export function installMocks(label: string) {
           return avatar;
         case "avatar_set": {
           avatar = normalize(a.config as AvatarConfig);
-          calls.push(`avatar_set:${avatar.kind}:${avatar.color}:${avatar.finish}`);
+          calls.push(`avatar_set:${avatar.kind}:${avatar.color}:${avatar.finish}${avatar.fade_for_video ? "" : ":nofade"}`);
           later(5, () => void emit("avatar://changed", avatar));
           return avatar;
         }

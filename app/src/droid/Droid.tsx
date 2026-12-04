@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Avatar, useAvatar } from "../avatar/Avatar";
-import { api, onChatEvent, onDroidMood, onVoice } from "../ipc";
+import { api, onChatEvent, onDroidFaded, onDroidMood, onVoice } from "../ipc";
 import { BADGE, NAME } from "../flavor";
 
 import type { Mood } from "../avatar/avatars";
@@ -10,6 +10,7 @@ const DOUBLE_MS = 260;
 
 export function Droid() {
   const [mood, setMood] = useState<Mood>("idle");
+  const [faded, setFaded] = useState(false);
   const avatar = useAvatar();
   const timer = useRef<number | undefined>(undefined);
   const press = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
@@ -39,7 +40,10 @@ export function Droid() {
       if (e.kind === "wake") setMood("listening");
       else setMood((m) => (m === "listening" ? (e.kind === "heard" ? "thinking" : "idle") : m));
     });
+    // A fullscreen video plays on this screen: step out of the way until it stops.
+    const unFade = onDroidFaded(setFaded);
     return () => {
+      void unFade.then((f) => f());
       void un.then((f) => f());
       void unMood.then((f) => f());
       void unVoice.then((f) => f());
@@ -76,7 +80,7 @@ export function Droid() {
 
   return (
     <button
-      className="droid-stage"
+      className={faded ? "droid-stage faded" : "droid-stage"}
       aria-label={`${NAME}. Click to open the chat, double click to tuck away, drag to move.`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
