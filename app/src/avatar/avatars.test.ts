@@ -5,8 +5,14 @@ describe("avatars", () => {
   it("normalizes bad values like the Rust side", () => {
     expect(normalize(null)).toEqual(DEFAULT_AVATAR);
     expect(normalize({ kind: "dragon" as never, color: "#123456", finish: "flat" })).toEqual(DEFAULT_AVATAR);
-    expect(normalize({ kind: "sprout", color: "red", finish: "shiny" as never })).toEqual({ kind: "sprout", color: "#FF6B4A", finish: "glossy" });
+    expect(normalize({ kind: "sprout", color: "red", finish: "shiny" as never })).toEqual({ kind: "sprout", color: "#FF6B4A", finish: "glossy", fade_for_video: true });
     expect(normalize({ kind: "boop", color: "#ff4fa3", finish: "flat" }).color).toBe("#FF4FA3");
+  });
+
+  it("fades during video unless turned off, like the Rust side", () => {
+    expect(normalize({ kind: "puff" }).fade_for_video).toBe(true);
+    expect(normalize({ kind: "puff", fade_for_video: false }).fade_for_video).toBe(false);
+    expect(normalize({ kind: "dragon" as never, fade_for_video: false }).fade_for_video).toBe(false);
   });
 
   it("switching buddy swaps a default color but keeps a picked one", () => {

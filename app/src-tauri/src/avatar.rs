@@ -28,11 +28,13 @@ pub struct AvatarConfig {
     pub color: String,
     /// "flat", "glossy" or "plush".
     pub finish: String,
+    /// Fade out while a fullscreen video plays on the avatar's screen.
+    pub fade_for_video: bool,
 }
 
 impl Default for AvatarConfig {
     fn default() -> Self {
-        Self { kind: "puff".into(), color: "#38BDF8".into(), finish: "glossy".into() }
+        Self { kind: "puff".into(), color: "#38BDF8".into(), finish: "glossy".into(), fade_for_video: true }
     }
 }
 
@@ -44,11 +46,11 @@ impl AvatarConfig {
     /// Unknown values fall back to the defaults, so a hand-edited config never breaks the views.
     pub fn normalized(self) -> Self {
         let Some((kind, default_color)) = KINDS.iter().find(|(k, _)| *k == self.kind) else {
-            return Self::default();
+            return Self { fade_for_video: self.fade_for_video, ..Self::default() };
         };
         let color = if is_hex(&self.color) { self.color.to_ascii_uppercase() } else { (*default_color).into() };
         let finish = if FINISHES.contains(&self.finish.as_str()) { self.finish } else { "glossy".into() };
-        Self { kind: (*kind).into(), color, finish }
+        Self { kind: (*kind).into(), color, finish, fade_for_video: self.fade_for_video }
     }
 }
 
@@ -103,15 +105,19 @@ mod tests {
         assert_eq!(c.avatar, AvatarConfig::default());
         let c: crate::config::Config = toml::from_str("[avatar]\nkind = \"blip\"\nfinish = \"plush\"").unwrap();
         assert_eq!((c.avatar.kind.as_str(), c.avatar.finish.as_str()), ("blip", "plush"));
+        assert!(c.avatar.fade_for_video, "old configs fade during video");
+        let c: crate::config::Config = toml::from_str("[avatar]\nfade_for_video = false").unwrap();
+        assert!(!c.avatar.fade_for_video);
+        assert!(!c.avatar.normalized().fade_for_video, "kept when the rest falls back");
     }
 
     #[test]
     fn normalizes_bad_values() {
-        let c = AvatarConfig { kind: "sprout".into(), color: "red".into(), finish: "shiny".into() }.normalized();
-        assert_eq!(c, AvatarConfig { kind: "sprout".into(), color: "#FF6B4A".into(), finish: "glossy".into() });
-        let c = AvatarConfig { kind: "dragon".into(), color: "#123456".into(), finish: "flat".into() }.normalized();
+        let c = AvatarConfig { kind: "sprout".into(), color: "red".into(), finish: "shiny".into(), ..Default::default() }.normalized();
+        assert_eq!(c, AvatarConfig { kind: "sprout".into(), color: "#FF6B4A".into(), finish: "glossy".into(), ..Default::default() });
+        let c = AvatarConfig { kind: "dragon".into(), color: "#123456".into(), finish: "flat".into(), ..Default::default() }.normalized();
         assert_eq!(c, AvatarConfig::default());
-        let c = AvatarConfig { kind: "boop".into(), color: "#ff4fa3".into(), finish: "flat".into() }.normalized();
+        let c = AvatarConfig { kind: "boop".into(), color: "#ff4fa3".into(), finish: "flat".into(), ..Default::default() }.normalized();
         assert_eq!(c.color, "#FF4FA3");
     }
 

@@ -21,6 +21,14 @@ test("avatar settings: pick a buddy, color and finish", async ({ page }) => {
   await page.getByRole("radio", { name: "Plush" }).click();
   await expect(preview).toHaveAttribute("data-finish", "plush");
 
+  // Fading during fullscreen video is on by default and can be turned off.
+  const fade = page.getByRole("switch", { name: "Fade out during fullscreen video" });
+  await expect(fade).toBeChecked();
+  await fade.click();
+  await expect(fade).not.toBeChecked();
+  await fade.click();
+  await expect(fade).toBeChecked();
+
   // Moods only change the preview.
   await page.getByRole("button", { name: "Thinking" }).click();
   await expect(page.getByTestId("av-preview").locator(".av")).toHaveAttribute("data-mood", "thinking");
@@ -39,6 +47,7 @@ test("avatar settings: pick a buddy, color and finish", async ({ page }) => {
     "avatar_set:blip:#3D6BFF:glossy",
     "avatar_set:blip:#FF4FA3:glossy",
     "avatar_set:blip:#FF4FA3:plush",
+    "avatar_set:blip:#FF4FA3:plush:nofade",
     "avatar_set:boop:#FF4FA3:plush",
     "avatar_set:droid:#FF4FA3:plush",
   ]));
@@ -53,6 +62,19 @@ test("the floating view draws the saved buddy and follows moods", async ({ page 
   await expect(av).toHaveAttribute("data-mood", "idle");
   await page.evaluate(() => (window as unknown as { __voice: (e: unknown) => void }).__voice({ kind: "wake" }));
   await expect(av).toHaveAttribute("data-mood", "listening");
+});
+
+test("the floating view fades out during fullscreen video and comes back", async ({ page }) => {
+  await page.goto("/?mock=1#droid");
+  const stage = page.locator(".droid-stage");
+  await expect(stage).toHaveCSS("opacity", "1");
+  const faded = (on: boolean) => page.evaluate((v) => (window as unknown as { __faded: (on: boolean) => void }).__faded(v), on);
+  await faded(true);
+  await expect(stage).toHaveClass(/faded/);
+  await expect(stage).toHaveCSS("opacity", "0");
+  await faded(false);
+  await expect(stage).not.toHaveClass(/faded/);
+  await expect(stage).toHaveCSS("opacity", "1");
 });
 
 test("the classic droid still works", async ({ page }) => {
