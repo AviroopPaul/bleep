@@ -5,7 +5,7 @@ describe("avatars", () => {
   it("normalizes bad values like the Rust side", () => {
     expect(normalize(null)).toEqual(DEFAULT_AVATAR);
     expect(normalize({ kind: "dragon" as never, color: "#123456", finish: "flat" })).toEqual(DEFAULT_AVATAR);
-    expect(normalize({ kind: "sprout", color: "red", finish: "shiny" as never })).toEqual({ kind: "sprout", color: "#FF6B4A", finish: "glossy", fade_for_video: true });
+    expect(normalize({ kind: "sprout", color: "red", finish: "shiny" as never })).toEqual({ kind: "sprout", color: "#FF6B4A", finish: "glossy", fade_for_video: true, chat_style: "sidebar" });
     expect(normalize({ kind: "boop", color: "#ff4fa3", finish: "flat" }).color).toBe("#FF4FA3");
   });
 
@@ -13,6 +13,12 @@ describe("avatars", () => {
     expect(normalize({ kind: "puff" }).fade_for_video).toBe(true);
     expect(normalize({ kind: "puff", fade_for_video: false }).fade_for_video).toBe(false);
     expect(normalize({ kind: "dragon" as never, fade_for_video: false }).fade_for_video).toBe(false);
+  });
+
+  it("opens the chat as a sidebar unless the pop-up was picked", () => {
+    expect(normalize({ kind: "puff" }).chat_style).toBe("sidebar");
+    expect(normalize({ kind: "puff", chat_style: "popup" }).chat_style).toBe("popup");
+    expect(normalize({ kind: "puff", chat_style: "window" as never }).chat_style).toBe("sidebar");
   });
 
   it("switching buddy swaps a default color but keeps a picked one", () => {

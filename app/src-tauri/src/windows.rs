@@ -21,6 +21,10 @@ pub const GAP: f64 = 8.0;
 pub const MARGIN: f64 = 12.0;
 /// How much of a tucked droid stays visible.
 pub const PEEK: f64 = 28.0;
+/// The chat sidebar is a sixth of the screen wide, but never narrower than this.
+pub const SIDEBAR_MIN: f64 = 340.0;
+/// Space between the sidebar and the screen edges.
+pub const SIDEBAR_INSET: f64 = 8.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {
@@ -59,6 +63,17 @@ pub fn chat_pos(droid: Rect, screen: Rect, chat: Size) -> Point {
         x: clamp(x, screen.x + MARGIN, screen.x + screen.w - MARGIN - chat.w),
         y: clamp(y, screen.y + MARGIN, screen.y + screen.h - MARGIN - chat.h),
     }
+}
+
+/// The chat sidebar: the full height of the work area at its right edge, a sixth of it wide.
+pub fn sidebar_rect(work: Rect) -> Rect {
+    let w = clamp(work.w / 6.0, SIDEBAR_MIN, work.w - 2.0 * SIDEBAR_INSET);
+    Rect { x: work.x + work.w - w - SIDEBAR_INSET, y: work.y + SIDEBAR_INSET, w, h: work.h - 2.0 * SIDEBAR_INSET }
+}
+
+/// Where the sidebar slides in from and back out to: just past the work area's right edge.
+pub fn sidebar_offscreen_x(work: Rect) -> f64 {
+    work.x + work.w
 }
 
 /// Slide the droid into the nearest side edge, leaving PEEK px visible.
@@ -146,6 +161,12 @@ pub struct UiState {
     save_gen: AtomicU64,
     /// When the droid last moved. A recent move means a drag may be under way.
     moved_at: Mutex<Option<std::time::Instant>>,
+    /// The chat hid the droid when it opened, so closing the chat shows it again.
+    droid_hidden_for_chat: AtomicBool,
+    /// Bumped by every chat move, so an older slide stops.
+    slide_gen: AtomicU64,
+    /// The sidebar is sliding out to close.
+    chat_closing: AtomicBool,
 }
 
 #[derive(Deserialize, Clone, Copy, Debug)]
@@ -354,7 +375,27 @@ pub fn create_windows(app: &AppHandle, cfg: &Config) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Where the small chat goes: next to the droid, or centered on the main screen.
+/// The work area the sidebar opens on: the droid's screen, else the one under the cursor,
+/// else the main screen.
+fn sidebar_work(app: &AppHandle, anchor: Anchor) -> Rect {
+    let droid = app.get_webview_window("droid").filter(|d| d.is_visible().unwrap_or(false)).and_then(|d| rect_of(&d));
+    if let (Anchor::Droid, Some(d)) = (anchor, droid) {
+        return screen_of(app, d);
+    }
+    let under_cursor = cursor_point(app).and_then(|c| displays(app).into_iter().find(|d| d.full.contains(c.x, c.y)));
+    match (under_cursor, droid) {
+        (Some(d), _) => d.work,
+        (None, Some(d)) => screen_of(app, d),
+        (None, None) => screens(app)[0],
+    }
+}
+
+/// The user picked the sidebar over the small pop-up (Settings > Avatar).
+fn sidebar_mode(app: &AppHandle) -> bool {
+    crate::avatar::current(app).chat_style == "sidebar"
+}
+
+/// Where the small pop-up goes: next to the droid, or centered on the main screen.
 fn small_chat_pos(app: &AppHandle, anchor: Anchor) -> Point {
     let droid = app.get_webview_window("droid").filter(|d| d.is_visible().unwrap_or(false)).and_then(|d| rect_of(&d));
     match (anchor, droid) {
@@ -363,24 +404,127 @@ fn small_chat_pos(app: &AppHandle, anchor: Anchor) -> Point {
     }
 }
 
+/// The chat's spot and size when not enlarged.
+fn small_chat_place(app: &AppHandle, anchor: Anchor) -> (Point, Size) {
+    if sidebar_mode(app) {
+        let r = sidebar_rect(sidebar_work(app, anchor));
+        (Point { x: r.x, y: r.y }, Size { w: r.w, h: r.h })
+    } else {
+        (small_chat_pos(app, anchor), CHAT)
+    }
+}
+
 fn set_chat_big(app: &AppHandle, on: bool) {
     app.state::<UiState>().chat_big.store(on, Ordering::SeqCst);
     let _ = app.emit("chat://expanded", on);
 }
 
+/// Moves the chat from `from` to `to` (x only) over about 200 ms, easing out. With
+/// `close`, the chat hides at the end and the droid comes back. A newer move stops it.
+fn slide_chat(app: &AppHandle, from: f64, to: f64, y: f64, close: bool) {
+    let ticket = app.state::<UiState>().slide_gen.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        const STEPS: u32 = 12;
+        let current = |app: &AppHandle| app.state::<UiState>().slide_gen.load(Ordering::SeqCst) == ticket;
+        for i in 1..=STEPS {
+            std::thread::sleep(std::time::Duration::from_millis(16));
+            if !current(&app) {
+                return;
+            }
+            let t = i as f64 / STEPS as f64;
+            let x = from + (to - from) * (1.0 - (1.0 - t).powi(3));
+            if let Some(c) = app.get_webview_window("chat") {
+                let _ = c.set_position(LogicalPosition::new(x, y));
+            }
+        }
+        if close && current(&app) {
+            if let Some(c) = app.get_webview_window("chat") {
+                let _ = c.hide();
+            }
+            app.state::<UiState>().chat_closing.store(false, Ordering::SeqCst);
+            restore_droid(&app);
+        }
+    });
+}
+
+/// Shows the droid again if the chat hid it.
+fn restore_droid(app: &AppHandle) {
+    if app.state::<UiState>().droid_hidden_for_chat.swap(false, Ordering::SeqCst) {
+        if let Some(d) = app.get_webview_window("droid") {
+            let _ = d.show();
+        }
+    }
+}
+
+/// Opens the chat: the small pop-up next to the droid, or the sidebar at the right edge
+/// of the screen, which slides in and hides the droid until the chat closes.
 pub fn open_chat(app: &AppHandle, anchor: Anchor) {
     let Some(chat) = app.get_webview_window("chat") else { return };
+    let ui = app.state::<UiState>();
+    if !sidebar_mode(app) {
+        ui.slide_gen.fetch_add(1, Ordering::SeqCst);
+        ui.chat_closing.store(false, Ordering::SeqCst);
+        restore_droid(app);
+        set_chat_big(app, false);
+        let _ = chat.set_resizable(false);
+        let _ = chat.set_min_size(None::<LogicalSize<f64>>);
+        let p = small_chat_pos(app, anchor);
+        let _ = chat.set_position(LogicalPosition::new(p.x, p.y));
+        let _ = chat.set_size(LogicalSize::new(CHAT.w, CHAT.h));
+        let _ = chat.show();
+        let _ = chat.set_focus();
+        if let Some(b) = app.get_webview_window("bubble") {
+            let _ = b.hide();
+        }
+        return;
+    }
+    let work = sidebar_work(app, anchor);
+    let r = sidebar_rect(work);
+    let was_open = chat.is_visible().unwrap_or(false) && !ui.chat_closing.load(Ordering::SeqCst);
+    ui.chat_closing.store(false, Ordering::SeqCst);
     set_chat_big(app, false);
     let _ = chat.set_resizable(false);
-    let p = small_chat_pos(app, anchor);
-    let _ = chat.set_position(LogicalPosition::new(p.x, p.y));
-    let _ = chat.set_size(LogicalSize::new(CHAT.w, CHAT.h));
+    let _ = chat.set_min_size(None::<LogicalSize<f64>>);
+    let _ = chat.set_size(LogicalSize::new(r.w, r.h));
+    if let Some(d) = app.get_webview_window("droid") {
+        if d.is_visible().unwrap_or(false) {
+            let _ = d.hide();
+            ui.droid_hidden_for_chat.store(true, Ordering::SeqCst);
+        }
+    }
+    if was_open {
+        ui.slide_gen.fetch_add(1, Ordering::SeqCst);
+        let _ = chat.set_position(LogicalPosition::new(r.x, r.y));
+    } else {
+        let from = sidebar_offscreen_x(work);
+        let _ = chat.set_position(LogicalPosition::new(from, r.y));
+        slide_chat(app, from, r.x, r.y, false);
+    }
     let _ = chat.show();
     let _ = chat.set_focus();
     // The bubble's line is in the chat now, so the bubble can go.
     if let Some(b) = app.get_webview_window("bubble") {
         let _ = b.hide();
     }
+}
+
+/// Closes the chat. The sidebar slides out; the enlarged chat just hides. The droid comes back.
+pub fn close_chat(app: &AppHandle) {
+    let Some(chat) = app.get_webview_window("chat") else { return };
+    let ui = app.state::<UiState>();
+    if !chat.is_visible().unwrap_or(false) || ui.chat_closing.load(Ordering::SeqCst) {
+        return;
+    }
+    let slide = !ui.chat_big.load(Ordering::SeqCst) && sidebar_mode(app);
+    let (Some(r), true) = (rect_of(&chat), slide) else {
+        ui.slide_gen.fetch_add(1, Ordering::SeqCst);
+        let _ = chat.hide();
+        restore_droid(app);
+        return;
+    };
+    ui.chat_closing.store(true, Ordering::SeqCst);
+    slide_chat(app, r.x, sidebar_offscreen_x(screen_of(app, r)), r.y, true);
 }
 
 /// Debounced save of the droid's spot after a move. Skipped while tucked.
@@ -410,14 +554,15 @@ pub fn chat_open(app: AppHandle, anchor: Anchor) {
     open_chat(&app, anchor);
 }
 
-/// Enlarge the chat (centered on its screen) or shrink it back next to the droid.
+/// Enlarge the chat (centered on its screen) or shrink it back to the pop-up or sidebar.
 #[tauri::command]
 pub fn chat_set_expanded(app: AppHandle, expanded: bool) {
     let Some(chat) = app.get_webview_window("chat") else { return };
+    app.state::<UiState>().slide_gen.fetch_add(1, Ordering::SeqCst);
     let (p, s) = if expanded {
         panel_place(rect_of(&chat), &screens(&app), CHAT_BIG)
     } else {
-        (small_chat_pos(&app, Anchor::Droid), CHAT)
+        small_chat_place(&app, Anchor::Droid)
     };
     // Only the big chat can be resized, and never smaller than the small one.
     let _ = chat.set_resizable(expanded);
@@ -427,21 +572,17 @@ pub fn chat_set_expanded(app: AppHandle, expanded: bool) {
     set_chat_big(&app, expanded);
 }
 
-/// The small chat closes when the user clicks away from it. The enlarged one stays.
+/// The pop-up or sidebar closes when the user clicks away from it. The enlarged chat stays.
 pub fn on_chat_blur(app: &AppHandle) {
     if app.state::<UiState>().chat_big.load(Ordering::SeqCst) {
         return;
     }
-    if let Some(c) = app.get_webview_window("chat") {
-        let _ = c.hide();
-    }
+    close_chat(app);
 }
 
 #[tauri::command]
 pub fn chat_hide(app: AppHandle) {
-    if let Some(c) = app.get_webview_window("chat") {
-        let _ = c.hide();
-    }
+    close_chat(&app);
 }
 
 #[tauri::command]
@@ -641,6 +782,23 @@ mod tests {
         let p = default_droid_pos(monitor.work, Size { w: 132.0, h: 132.0 });
         assert_eq!((p.x, p.y), (1440.0 + 2560.0 - 132.0 - 24.0, 25.0 + 1415.0 - 132.0 - 24.0));
         assert_eq!(follow_target(droid(p.x, p.y), Point { x: 2000.0, y: 500.0 }, &all), None);
+    }
+
+    #[test]
+    fn sidebar_is_a_sixth_of_the_screen_at_the_right_edge() {
+        let monitor = Rect { x: 1440.0, y: 25.0, w: 2560.0, h: 1415.0 };
+        let r = sidebar_rect(monitor);
+        assert_eq!(r.w, 2560.0 / 6.0);
+        assert_eq!(r.x + r.w, 1440.0 + 2560.0 - SIDEBAR_INSET, "flush right, inset");
+        assert_eq!((r.y, r.h), (25.0 + SIDEBAR_INSET, 1415.0 - 2.0 * SIDEBAR_INSET), "full height");
+        assert_eq!(sidebar_offscreen_x(monitor), 1440.0 + 2560.0);
+    }
+
+    #[test]
+    fn sidebar_keeps_a_usable_width_on_a_laptop() {
+        let r = sidebar_rect(SCREEN);
+        assert_eq!(r.w, SIDEBAR_MIN, "1440 / 6 = 240 is too narrow");
+        assert_eq!(r.x, 1440.0 - SIDEBAR_MIN - SIDEBAR_INSET);
     }
 
     #[test]

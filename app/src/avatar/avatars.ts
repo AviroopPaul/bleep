@@ -5,6 +5,7 @@ import { DROID_FULL, DROID_HEAD } from "../droid/droidSvg";
 
 export type AvatarKind = "blip" | "gumdrop" | "sprout" | "boop" | "puff" | "spark" | "droid";
 export type Finish = "flat" | "glossy" | "plush";
+export type ChatStyle = "popup" | "sidebar";
 export type Mood = "idle" | "thinking" | "alert" | "happy" | "listening";
 export interface AvatarConfig {
   kind: AvatarKind;
@@ -12,12 +13,14 @@ export interface AvatarConfig {
   finish: Finish;
   /** Fade out while a fullscreen video plays on the avatar's screen. */
   fade_for_video: boolean;
+  /** How the chat opens: a small pop-up next to the avatar, or a sidebar at the right edge. */
+  chat_style: ChatStyle;
 }
 
 /** What the drawing needs. */
 export type AvatarLook = Pick<AvatarConfig, "kind" | "color" | "finish">;
 
-export const DEFAULT_AVATAR: AvatarConfig = { kind: "puff", color: "#38BDF8", finish: "glossy", fade_for_video: true };
+export const DEFAULT_AVATAR: AvatarConfig = { kind: "puff", color: "#38BDF8", finish: "glossy", fade_for_video: true, chat_style: "sidebar" };
 export const FINISHES: { id: Finish; name: string }[] = [
   { id: "flat", name: "Flat" },
   { id: "glossy", name: "Glossy" },
@@ -97,10 +100,11 @@ export const buddy = (kind: string): Buddy => BUDDIES.find((b) => b.id === kind)
 export function normalize(c: Partial<AvatarConfig> | null | undefined): AvatarConfig {
   const b = BUDDIES.find((x) => x.id === c?.kind);
   const fade_for_video = c?.fade_for_video !== false;
-  if (!b) return { ...DEFAULT_AVATAR, fade_for_video };
+  const chat_style: ChatStyle = c?.chat_style === "popup" ? "popup" : "sidebar";
+  if (!b) return { ...DEFAULT_AVATAR, fade_for_video, chat_style };
   const color = /^#[0-9a-f]{6}$/i.test(c?.color ?? "") ? c!.color!.toUpperCase() : b.color;
   const finish = FINISHES.some((f) => f.id === c?.finish) ? (c!.finish as Finish) : "glossy";
-  return { kind: b.id, color, finish, fade_for_video };
+  return { kind: b.id, color, finish, fade_for_video, chat_style };
 }
 
 /** Switching buddy keeps a color the user picked, but swaps a default color for the new buddy's. */
