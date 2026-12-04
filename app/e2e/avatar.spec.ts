@@ -29,6 +29,16 @@ test("avatar settings: pick a buddy, color and finish", async ({ page }) => {
   await fade.click();
   await expect(fade).toBeChecked();
 
+  // The chat opens as a sidebar by default; each style has a wireframe preview.
+  const sidebar = page.getByRole("radio", { name: /Sidebar/ });
+  const popup = page.getByRole("radio", { name: /Pop-up/ });
+  await expect(sidebar).toHaveAttribute("aria-checked", "true");
+  await expect(sidebar.locator(".chat-skel.sidebar .skel-chat")).toBeVisible();
+  await expect(popup.locator(".chat-skel.popup .skel-buddy")).toBeVisible();
+  await popup.click();
+  await expect(popup).toHaveAttribute("aria-checked", "true");
+  await sidebar.click();
+
   // Moods only change the preview.
   await page.getByRole("button", { name: "Thinking" }).click();
   await expect(page.getByTestId("av-preview").locator(".av")).toHaveAttribute("data-mood", "thinking");
@@ -48,6 +58,7 @@ test("avatar settings: pick a buddy, color and finish", async ({ page }) => {
     "avatar_set:blip:#FF4FA3:glossy",
     "avatar_set:blip:#FF4FA3:plush",
     "avatar_set:blip:#FF4FA3:plush:nofade",
+    "avatar_set:blip:#FF4FA3:plush:popup",
     "avatar_set:boop:#FF4FA3:plush",
     "avatar_set:droid:#FF4FA3:plush",
   ]));

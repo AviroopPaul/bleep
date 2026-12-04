@@ -1,7 +1,29 @@
 import { useState } from "react";
 import { api } from "../ipc";
 import { Avatar, useAvatar } from "../avatar/Avatar";
-import { BUDDIES, FINISHES, PALETTE, buddy, finishOf, switchKind, type AvatarConfig, type Mood } from "../avatar/avatars";
+import { BUDDIES, FINISHES, PALETTE, buddy, finishOf, switchKind, type AvatarConfig, type ChatStyle, type Mood } from "../avatar/avatars";
+
+const CHAT_STYLES: { id: ChatStyle; name: string; note: string }[] = [
+  { id: "popup", name: "Pop-up", note: "A small window next to your buddy." },
+  { id: "sidebar", name: "Sidebar", note: "Full height at the right edge. Your buddy hides while it is open." },
+];
+
+/** A wireframe of the screen with the chat open in this style. */
+function ChatSkeleton({ style }: { style: ChatStyle }) {
+  return (
+    <span className={`chat-skel ${style}`} aria-hidden="true">
+      <span className="skel-win" />
+      <span className="skel-chat">
+        <span className="skel-line w60" />
+        <span className="skel-msg in" />
+        <span className="skel-msg out" />
+        <span className="skel-msg in short" />
+        <span className="skel-input" />
+      </span>
+      {style === "popup" && <span className="skel-buddy" />}
+    </span>
+  );
+}
 
 const MOODS: { id: Mood; name: string }[] = [
   { id: "idle", name: "Idle" },
@@ -79,7 +101,18 @@ export function AvatarSettingsTab() {
           {b.pixel && <p className="av-note">Boop is pixel art, so it is always flat.</p>}
         </>
       )}
-      <label className="toggle">
+      <span className="av-label" id="av-chat">Chat window</span>
+      <div className="chat-styles" role="radiogroup" aria-labelledby="av-chat">
+        {CHAT_STYLES.map((s) => (
+          <button key={s.id} type="button" role="radio" className="chat-style" aria-checked={c.chat_style === s.id} onClick={() => void save({ ...c, chat_style: s.id })}>
+            <ChatSkeleton style={s.id} />
+            <span className="chat-style-name">{s.name}</span>
+            <span className="chat-style-note">{s.note}</span>
+          </button>
+        ))}
+      </div>
+
+      <label className="toggle chat-fade">
         <input type="checkbox" role="switch" checked={c.fade_for_video} onChange={(e) => void save({ ...c, fade_for_video: e.target.checked })} />
         <span>Fade out during fullscreen video</span>
       </label>

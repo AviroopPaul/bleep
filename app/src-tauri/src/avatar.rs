@@ -19,6 +19,8 @@ pub const KINDS: [(&str, &str); 7] = [
     ("droid", "#2F5C93"),
 ];
 pub const FINISHES: [&str; 3] = ["flat", "glossy", "plush"];
+/// How the chat opens: a small pop-up next to the avatar, or a sidebar at the screen's right edge.
+pub const CHAT_STYLES: [&str; 2] = ["popup", "sidebar"];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -30,11 +32,13 @@ pub struct AvatarConfig {
     pub finish: String,
     /// Fade out while a fullscreen video plays on the avatar's screen.
     pub fade_for_video: bool,
+    /// "popup" or "sidebar".
+    pub chat_style: String,
 }
 
 impl Default for AvatarConfig {
     fn default() -> Self {
-        Self { kind: "puff".into(), color: "#38BDF8".into(), finish: "glossy".into(), fade_for_video: true }
+        Self { kind: "puff".into(), color: "#38BDF8".into(), finish: "glossy".into(), fade_for_video: true, chat_style: "sidebar".into() }
     }
 }
 
@@ -46,11 +50,13 @@ impl AvatarConfig {
     /// Unknown values fall back to the defaults, so a hand-edited config never breaks the views.
     pub fn normalized(self) -> Self {
         let Some((kind, default_color)) = KINDS.iter().find(|(k, _)| *k == self.kind) else {
-            return Self { fade_for_video: self.fade_for_video, ..Self::default() };
+            let chat_style = if CHAT_STYLES.contains(&self.chat_style.as_str()) { self.chat_style } else { "sidebar".into() };
+            return Self { fade_for_video: self.fade_for_video, chat_style, ..Self::default() };
         };
+        let chat_style = if CHAT_STYLES.contains(&self.chat_style.as_str()) { self.chat_style } else { "sidebar".into() };
         let color = if is_hex(&self.color) { self.color.to_ascii_uppercase() } else { (*default_color).into() };
         let finish = if FINISHES.contains(&self.finish.as_str()) { self.finish } else { "glossy".into() };
-        Self { kind: (*kind).into(), color, finish, fade_for_video: self.fade_for_video }
+        Self { kind: (*kind).into(), color, finish, fade_for_video: self.fade_for_video, chat_style }
     }
 }
 
@@ -109,6 +115,18 @@ mod tests {
         let c: crate::config::Config = toml::from_str("[avatar]\nfade_for_video = false").unwrap();
         assert!(!c.avatar.fade_for_video);
         assert!(!c.avatar.normalized().fade_for_video, "kept when the rest falls back");
+    }
+
+    #[test]
+    fn chat_style_defaults_to_sidebar() {
+        let c: crate::config::Config = toml::from_str("").unwrap();
+        assert_eq!(c.avatar.chat_style, "sidebar");
+        let c: crate::config::Config = toml::from_str("[avatar]\nchat_style = \"popup\"").unwrap();
+        assert_eq!(c.avatar.normalized().chat_style, "popup");
+        let c = AvatarConfig { chat_style: "window".into(), ..Default::default() }.normalized();
+        assert_eq!(c.chat_style, "sidebar");
+        let c = AvatarConfig { kind: "dragon".into(), chat_style: "popup".into(), ..Default::default() }.normalized();
+        assert_eq!(c.chat_style, "popup", "kept when the rest falls back");
     }
 
     #[test]

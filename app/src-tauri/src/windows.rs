@@ -390,6 +390,30 @@ fn sidebar_work(app: &AppHandle, anchor: Anchor) -> Rect {
     }
 }
 
+/// The user picked the sidebar over the small pop-up (Settings > Avatar).
+fn sidebar_mode(app: &AppHandle) -> bool {
+    crate::avatar::current(app).chat_style == "sidebar"
+}
+
+/// Where the small pop-up goes: next to the droid, or centered on the main screen.
+fn small_chat_pos(app: &AppHandle, anchor: Anchor) -> Point {
+    let droid = app.get_webview_window("droid").filter(|d| d.is_visible().unwrap_or(false)).and_then(|d| rect_of(&d));
+    match (anchor, droid) {
+        (Anchor::Droid, Some(d)) => chat_pos(d, screen_of(app, d), CHAT),
+        _ => center_pos(screens(app)[0], CHAT),
+    }
+}
+
+/// The chat's spot and size when not enlarged.
+fn small_chat_place(app: &AppHandle, anchor: Anchor) -> (Point, Size) {
+    if sidebar_mode(app) {
+        let r = sidebar_rect(sidebar_work(app, anchor));
+        (Point { x: r.x, y: r.y }, Size { w: r.w, h: r.h })
+    } else {
+        (small_chat_pos(app, anchor), CHAT)
+    }
+}
+
 fn set_chat_big(app: &AppHandle, on: bool) {
     app.state::<UiState>().chat_big.store(on, Ordering::SeqCst);
     let _ = app.emit("chat://expanded", on);
@@ -433,11 +457,28 @@ fn restore_droid(app: &AppHandle) {
     }
 }
 
-/// Opens the chat as a sidebar at the right edge of the screen. It slides in, and the
-/// droid hides until the chat closes.
+/// Opens the chat: the small pop-up next to the droid, or the sidebar at the right edge
+/// of the screen, which slides in and hides the droid until the chat closes.
 pub fn open_chat(app: &AppHandle, anchor: Anchor) {
     let Some(chat) = app.get_webview_window("chat") else { return };
     let ui = app.state::<UiState>();
+    if !sidebar_mode(app) {
+        ui.slide_gen.fetch_add(1, Ordering::SeqCst);
+        ui.chat_closing.store(false, Ordering::SeqCst);
+        restore_droid(app);
+        set_chat_big(app, false);
+        let _ = chat.set_resizable(false);
+        let _ = chat.set_min_size(None::<LogicalSize<f64>>);
+        let p = small_chat_pos(app, anchor);
+        let _ = chat.set_position(LogicalPosition::new(p.x, p.y));
+        let _ = chat.set_size(LogicalSize::new(CHAT.w, CHAT.h));
+        let _ = chat.show();
+        let _ = chat.set_focus();
+        if let Some(b) = app.get_webview_window("bubble") {
+            let _ = b.hide();
+        }
+        return;
+    }
     let work = sidebar_work(app, anchor);
     let r = sidebar_rect(work);
     let was_open = chat.is_visible().unwrap_or(false) && !ui.chat_closing.load(Ordering::SeqCst);
@@ -475,7 +516,8 @@ pub fn close_chat(app: &AppHandle) {
     if !chat.is_visible().unwrap_or(false) || ui.chat_closing.load(Ordering::SeqCst) {
         return;
     }
-    let (Some(r), false) = (rect_of(&chat), ui.chat_big.load(Ordering::SeqCst)) else {
+    let slide = !ui.chat_big.load(Ordering::SeqCst) && sidebar_mode(app);
+    let (Some(r), true) = (rect_of(&chat), slide) else {
         ui.slide_gen.fetch_add(1, Ordering::SeqCst);
         let _ = chat.hide();
         restore_droid(app);
@@ -512,7 +554,7 @@ pub fn chat_open(app: AppHandle, anchor: Anchor) {
     open_chat(&app, anchor);
 }
 
-/// Enlarge the chat (centered on its screen) or shrink it back to the sidebar.
+/// Enlarge the chat (centered on its screen) or shrink it back to the pop-up or sidebar.
 #[tauri::command]
 pub fn chat_set_expanded(app: AppHandle, expanded: bool) {
     let Some(chat) = app.get_webview_window("chat") else { return };
@@ -520,8 +562,7 @@ pub fn chat_set_expanded(app: AppHandle, expanded: bool) {
     let (p, s) = if expanded {
         panel_place(rect_of(&chat), &screens(&app), CHAT_BIG)
     } else {
-        let r = sidebar_rect(rect_of(&chat).map(|c| screen_of(&app, c)).unwrap_or_else(|| screens(&app)[0]));
-        (Point { x: r.x, y: r.y }, Size { w: r.w, h: r.h })
+        small_chat_place(&app, Anchor::Droid)
     };
     // Only the big chat can be resized, and never smaller than the small one.
     let _ = chat.set_resizable(expanded);
@@ -531,7 +572,7 @@ pub fn chat_set_expanded(app: AppHandle, expanded: bool) {
     set_chat_big(&app, expanded);
 }
 
-/// The sidebar closes when the user clicks away from it. The enlarged chat stays.
+/// The pop-up or sidebar closes when the user clicks away from it. The enlarged chat stays.
 pub fn on_chat_blur(app: &AppHandle) {
     if app.state::<UiState>().chat_big.load(Ordering::SeqCst) {
         return;

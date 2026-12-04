@@ -609,7 +609,7 @@ export function installMocks(label: string) {
           return avatar;
         case "avatar_set": {
           avatar = normalize(a.config as AvatarConfig);
-          calls.push(`avatar_set:${avatar.kind}:${avatar.color}:${avatar.finish}${avatar.fade_for_video ? "" : ":nofade"}`);
+          calls.push(`avatar_set:${avatar.kind}:${avatar.color}:${avatar.finish}${avatar.fade_for_video ? "" : ":nofade"}${avatar.chat_style === "popup" ? ":popup" : ""}`);
           later(5, () => void emit("avatar://changed", avatar));
           return avatar;
         }
